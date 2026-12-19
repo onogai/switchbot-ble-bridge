@@ -39,7 +39,9 @@ async def watchdog(monitor, output, config):
 
 
 async def run(config):
-    credentials = json.loads(Path(config["credentials_file"]).read_text())
+    credentials = (json.loads(Path(config["credentials_file"]).read_text())
+                   if config.get("credentials_file") else
+                   {key: config[key].upper() for key in ("lock_mac", "keypad_mac")})
     for key in ("lock_mac", "keypad_mac"):
         if credentials[key] != config[key].upper():
             raise ValueError("Provisioned device does not match configuration")
@@ -49,11 +51,12 @@ async def run(config):
         try:
             output.emit(key, value)
         except RuntimeError:
-            if key != "arrival_detected":
+            if key not in ("arrival_detected", "keypad_activity"):
                 raise
             logging.warning("Fast arrival event unavailable; journal remains independent")
 
-    journal = Journal(config["state_file"], credentials, emit, output.confirmed_event)
+    journal = (Journal(config["state_file"], credentials, emit, output.confirmed_event)
+               if config.get("credentials_file") else None)
     poll_interval = float(config.get("journal_poll_interval_seconds", 1800))
     if not 60 <= poll_interval <= 86400:
         raise ValueError("Journal polling interval must be between 60 and 86400 seconds")
@@ -64,7 +67,7 @@ async def run(config):
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(sig, stop.set)
     output.start()
-    worker = asyncio.create_task(monitor.run(journal.consume))
+    worker = asyncio.create_task(monitor.run(journal.consume if journal else None))
     stopper = asyncio.create_task(stop.wait())
     health = asyncio.create_task(watchdog(monitor, output, config))
     try:
@@ -77,7 +80,8 @@ async def run(config):
         stopper.cancel()
         health.cancel()
         await asyncio.gather(worker, stopper, health, return_exceptions=True)
-        journal.db.close()
+        if journal:
+            journal.db.close()
         output.close()
 
 
