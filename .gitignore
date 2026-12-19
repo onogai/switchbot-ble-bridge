@@ -13,3 +13,6 @@ checkpoint.json
 state/
 upstream/
 *.log
+
+/config/
+/upstream-standalone/
