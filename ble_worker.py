@@ -23,6 +23,7 @@ class Monitor:
         self.status = None
         self.counter = None
         self.last_lock_diagnostic = None
+        self.last_ble = {}
         self.last = {}
         self.trigger_at = None
         self.last_arrival = float("-inf")
@@ -45,6 +46,7 @@ class Monitor:
                 if not data:
                     return
                 status = data["status"].name
+                self.last_ble["lock"] = time.monotonic()
                 previous = self.status
                 self.status = status
                 diagnostic = (status, data.get("action_source"), data.get("sequence_number"))
@@ -81,6 +83,7 @@ class Monitor:
                         self.trigger_at = time.monotonic()
                     self.pending.set()
                 self.counter = counter
+                self.last_ble['keypad'] = time.monotonic()
         except (ValueError, KeyError, IndexError, TypeError):
             LOG.warning("Invalid BLE advertisement")
 
