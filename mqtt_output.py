@@ -15,6 +15,7 @@ SENSORS = {
     "identification_latency": ("Identification Latency", {"unit_of_measurement": "ms"}),
 }
 EVENTS = {
+    "keypad_activity": ("Keypad Activity", "keypad_activity"),
     "arrival_detected": ("Arrival Detected", "keypad_unlock"),
     "arrival_identified": ("Arrival Identified", "fingerprint_unlock"),
 }
