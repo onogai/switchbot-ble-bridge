@@ -8,6 +8,15 @@ if pgrep -f '(^|/)[p]ython([0-9.]*)? ([^ ]*/)?bridge\.py( |$)' >/dev/null; then
   echo "Stop the existing foreground bridge before migration."; exit 1
 fi
 sudo apt-get install -y xdg-dbus-proxy
+if ! getent group 10001 >/dev/null; then
+  sudo groupadd --system --gid 10001 switchbot-bridge
+fi
+if ! getent passwd 10001 >/dev/null; then
+  sudo useradd --system --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin switchbot-bridge
+fi
+if [[ $(id -u switchbot-bridge) != 10001 || $(id -g switchbot-bridge) != 10001 ]]; then
+  echo "Unexpected service account UID/GID"; exit 1
+fi
 sudo mkdir -p config state
 sudo chmod 700 config state
 sudo python3 - "$src" "$PWD" <<'PY'
