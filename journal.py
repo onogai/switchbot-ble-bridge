@@ -1,4 +1,5 @@
 """Bounded journal polling with persistent record deduplication."""
+import asyncio
 import hashlib
 import json
 import logging
@@ -9,13 +10,14 @@ LOG = logging.getLogger(__name__)
 
 
 class Journal:
-    def __init__(self, path, credentials, emit):
+    def __init__(self, path, credentials, emit, confirm=None):
         self.db = sqlite3.connect(path)
         self.db.execute("CREATE TABLE IF NOT EXISTS seen (id TEXT PRIMARY KEY)")
         self.db.execute("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY)")
         self.db.commit()
         self.credentials = credentials
         self.emit = emit
+        self.confirm = confirm
 
     @staticmethod
     def identity(record):
@@ -48,7 +50,10 @@ class Journal:
                 event = {"event_type": "fingerprint_unlock", "user": name,
                          "credential_id": slot, "timestamp": record["timestamp"],
                          "record_id": identity, "latency_ms": latency}
-                self.emit("arrival_identified", event)
+                if self.confirm is None:
+                    self.emit("arrival_identified", event)
+                else:
+                    await asyncio.to_thread(self.confirm, "arrival_identified", event)
                 self.emit("last_user", name)
                 if latency is not None:
                     self.emit("identification_latency", latency)
