@@ -37,6 +37,8 @@ class Monitor:
         manufacturer = adv.manufacturer_data.get(COMPANY)
         try:
             if address == self.credentials["lock_mac"]:
+                if self.device is None:
+                    self.pending.set()
                 self.device = device
                 data = parse_lock2(service, manufacturer)
                 if not data:
@@ -72,10 +74,14 @@ class Monitor:
 
     async def journal(self, consume):
         while True:
-            await self.pending.wait()
+            try:
+                await asyncio.wait_for(self.pending.wait(), timeout=300)
+            except TimeoutError:
+                self.trigger_at = None
             await asyncio.sleep(self.delay)
             self.pending.clear()
             started = self.trigger_at
+            self.trigger_at = None
             try:
                 if self.device is None:
                     raise RuntimeError("Lock not observed")
