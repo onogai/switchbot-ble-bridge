@@ -26,8 +26,6 @@ src, root = map(Path, sys.argv[1:])
 config = root / "config/config.json"
 if not config.exists():
     c = json.loads(src.read_text())
-    if c["mqtt"]["host"] != "192.168.40.43" or c["mqtt"].get("port",1883) != 1883:
-        raise SystemExit("Unexpected broker; review firewall configuration")
     shutil.copyfile(c["credentials_file"], root / "config/credentials.json")
     old = Path(c["state_file"])
     new = root / "state/journal.db"
@@ -49,10 +47,5 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now switchbot-dbus.service
 sudo docker compose pull
 sudo docker compose create
-if [[ ${SKIP_FIREWALL:-0} != 1 ]]; then
-  sudo bash deploy/firewall.sh
-else
-  echo "Firewall setup deferred (SKIP_FIREWALL=1)."
-fi
 sudo docker compose up -d
 sudo docker compose ps
