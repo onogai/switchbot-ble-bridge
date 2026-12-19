@@ -13,6 +13,12 @@ services:
       - /run/dbus/system_bus_socket:/run/dbus/system_bus_socket:ro
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=16m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,time; assert time.time()-os.stat('/tmp/bridge-health').st_mtime < 35"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
     logging:
       driver: json-file
       options:
