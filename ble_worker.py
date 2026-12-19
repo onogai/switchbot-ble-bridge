@@ -14,10 +14,11 @@ COMPANY = 0x0969
 
 
 class Monitor:
-    def __init__(self, credentials, emit, journal_delay=3):
+    def __init__(self, credentials, emit, journal_delay=3, journal_poll_interval=1800):
         self.credentials = credentials
         self.emit = emit
         self.delay = journal_delay
+        self.poll_interval = journal_poll_interval
         self.pending = asyncio.Event()
         self.device = None
         self.status = None
@@ -90,7 +91,7 @@ class Monitor:
     async def journal(self, consume):
         while True:
             try:
-                await asyncio.wait_for(self.pending.wait(), timeout=300)
+                await asyncio.wait_for(self.pending.wait(), timeout=self.poll_interval)
             except TimeoutError:
                 self.trigger_at = None
             await asyncio.sleep(self.delay)
