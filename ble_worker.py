@@ -22,6 +22,7 @@ class Monitor:
         self.device = None
         self.status = None
         self.counter = None
+        self.last_lock_diagnostic = None
         self.last = {}
         self.trigger_at = None
         self.last_arrival = float("-inf")
@@ -46,6 +47,11 @@ class Monitor:
                 status = data["status"].name
                 previous = self.status
                 self.status = status
+                diagnostic = (status, data.get("action_source"), data.get("sequence_number"))
+                if diagnostic != self.last_lock_diagnostic:
+                    LOG.info("BLE lock observed_at=%.3f status=%s source=%s sequence=%s rssi=%s",
+                             time.time(), *diagnostic, adv.rssi)
+                    self.last_lock_diagnostic = diagnostic
                 self.state("lock_status", status)
                 self.state("lock_battery", data.get("battery"))
                 now = time.monotonic()
@@ -55,15 +61,21 @@ class Monitor:
                              (status == "UNLOCKED" and previous != "UNLOCKING"))
                         and now - self.last_arrival > 5):
                     self.last_arrival = now
+                    observed_at = time.time()
                     self.emit("arrival_detected", {"event_type": "keypad_unlock",
-                                                   "observed_at": time.time(),
+                                                   "observed_at": observed_at,
                                                    "status": status})
+                    LOG.info("Arrival emitted observed_at=%.3f status=%s emit_returned_at=%.3f",
+                             observed_at, status, time.time())
             elif address == self.credentials["keypad_mac"]:
                 data = parse_keypad(service, manufacturer)
                 self.state("keypad_battery", data.get("battery"))
                 counter = data.get("event_counter")
                 if counter is None:
                     return
+                if self.counter != counter:
+                    LOG.info("BLE keypad observed_at=%.3f counter=%s->%s rssi=%s",
+                             time.time(), self.counter, counter, adv.rssi)
                 if self.counter is not None and self.counter != counter:
                     if not self.pending.is_set():
                         self.trigger_at = time.monotonic()
