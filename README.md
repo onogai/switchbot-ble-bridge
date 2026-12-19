@@ -16,7 +16,9 @@ python3 -m venv .venv
 pip install -r requirements.txt
 git clone https://github.com/KifKick/ha-switchbot-ble.git upstream
 git -C upstream checkout --detach 45a87645f085849c81c863cc081d7de549abe972
-export PYTHONPATH="$PWD/upstream/custom_components/ha_switchbot_ble"
+mkdir -p upstream-standalone
+cp -a upstream/custom_components/ha_switchbot_ble/sbble upstream-standalone/
+export PYTHONPATH="$PWD/upstream-standalone"
 ```
 
 Prototype implementation is in progress. No production deployment yet.
