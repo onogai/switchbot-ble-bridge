@@ -27,7 +27,7 @@ async def run(config):
                 raise
             logging.warning("Fast arrival event unavailable; journal remains independent")
 
-    journal = Journal(config["state_file"], credentials, emit)
+    journal = Journal(config["state_file"], credentials, emit, output.confirmed_event)
     monitor = Monitor(credentials, emit, config.get("journal_delay_seconds", 3))
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
