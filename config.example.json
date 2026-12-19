@@ -1,0 +1,13 @@
+{
+  "lock_mac": "00:00:00:00:00:01",
+  "keypad_mac": "00:00:00:00:00:02",
+  "mqtt": {
+    "host": "broker.example.invalid",
+    "port": 1883,
+    "username": "switchbot-bridge",
+    "password": "REPLACE_LOCALLY"
+  },
+  "credentials_file": "/etc/switchbot-bridge/credentials.json",
+  "state_file": "/var/lib/switchbot-bridge/checkpoint.json",
+  "journal_delay_seconds": 3
+}
