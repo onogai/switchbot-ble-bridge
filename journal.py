@@ -1,0 +1,58 @@
+"""Bounded journal polling with persistent record deduplication."""
+import hashlib
+import json
+import logging
+import sqlite3
+import time
+
+LOG = logging.getLogger(__name__)
+
+
+class Journal:
+    def __init__(self, path, credentials, emit):
+        self.db = sqlite3.connect(path)
+        self.db.execute("CREATE TABLE IF NOT EXISTS seen (id TEXT PRIMARY KEY)")
+        self.db.execute("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY)")
+        self.db.commit()
+        self.credentials = credentials
+        self.emit = emit
+
+    @staticmethod
+    def identity(record):
+        return hashlib.sha256(json.dumps(record, sort_keys=True,
+                                         default=str).encode()).hexdigest()
+
+    async def consume(self, lock, started):
+        # The upstream API does not expose a reliable completion indicator.
+        # Read an overlapping bounded window instead of advancing a high-water mark.
+        records = await lock.get_log_records(max_records=50)
+        if not records:
+            raise RuntimeError("Empty journal read; retry without advancing state")
+        initialized = self.db.execute(
+            "SELECT 1 FROM meta WHERE key='initialized'"
+        ).fetchone() is not None
+        if len(records) == 50:
+            LOG.warning("Journal window full; older unseen records may be missing")
+        for record in reversed(records):
+            identity = self.identity(record)
+            if self.db.execute("SELECT 1 FROM seen WHERE id=?", (identity,)).fetchone():
+                continue
+            if (initialized and record.get("type") == "unlocked"
+                    and record.get("credential") == "fingerprint"
+                    and record.get("key_id") == self.credentials["keypad_key_id"]
+                    and record.get("source_code") == 15
+                    and record.get("success") is not False):
+                slot = str(record["credential_id"])
+                name = self.credentials["fingerprints"].get(slot, "Unknown")
+                latency = round((time.monotonic() - started) * 1000) if started is not None else None
+                event = {"event_type": "fingerprint_unlock", "user": name,
+                         "credential_id": slot, "timestamp": record["timestamp"],
+                         "record_id": identity, "latency_ms": latency}
+                self.emit("arrival_identified", event)
+                self.emit("last_user", name)
+                if latency is not None:
+                    self.emit("identification_latency", latency)
+            with self.db:
+                self.db.execute("INSERT OR IGNORE INTO seen VALUES (?)", (identity,))
+        with self.db:
+            self.db.execute("INSERT OR IGNORE INTO meta VALUES ('initialized')")
