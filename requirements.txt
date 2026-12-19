@@ -1,0 +1,5 @@
+bleak
+bleak-retry-connector
+cryptography
+aiohttp
+paho-mqtt>=2,<3
