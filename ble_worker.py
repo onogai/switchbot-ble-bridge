@@ -28,6 +28,7 @@ class Monitor:
         self.last = {}
         self.trigger_at = None
         self.last_arrival = float("-inf")
+        self.last_keypad_activity = float("-inf")
 
     def state(self, name, value):
         if value is not None and self.last.get(name) != value:
@@ -80,6 +81,11 @@ class Monitor:
                     LOG.info("BLE keypad observed_at=%.3f counter=%s->%s rssi=%s",
                              time.time(), self.counter, counter, adv.rssi)
                 if self.counter is not None and self.counter != counter:
+                    now = time.monotonic()
+                    if now - self.last_keypad_activity > 5:
+                        self.last_keypad_activity = now
+                        self.emit("keypad_activity", {"event_type": "keypad_activity",
+                                  "observed_at": time.time(), "counter": counter})
                     if not self.pending.is_set():
                         self.trigger_at = time.monotonic()
                     self.pending.set()
@@ -126,4 +132,7 @@ class Monitor:
 
     async def run(self, consume):
         async with BleakScanner(self.advertisement):
-            await self.journal(consume)
+            if consume is None:
+                await asyncio.Future()
+            else:
+                await self.journal(consume)
