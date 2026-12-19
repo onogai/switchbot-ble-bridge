@@ -4,7 +4,7 @@ cd "$(dirname "$0")"
 umask 077
 src="${1:-$HOME/.config/switchbot-bridge/config.json}"
 if [[ $EUID == 0 ]]; then echo "Run as your regular user with sudo access"; exit 1; fi
-if pgrep -f '[p]ython.*bridge\.py' >/dev/null; then
+if pgrep -f '(^|/)[p]ython([0-9.]*)? ([^ ]*/)?bridge\.py( |$)' >/dev/null; then
   echo "Stop the existing foreground bridge before migration."; exit 1
 fi
 sudo apt-get install -y xdg-dbus-proxy
@@ -40,6 +40,10 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now switchbot-dbus.service
 sudo docker compose pull
 sudo docker compose create
-sudo bash deploy/firewall.sh
+if [[ ${SKIP_FIREWALL:-0} != 1 ]]; then
+  sudo bash deploy/firewall.sh
+else
+  echo "Firewall setup deferred (SKIP_FIREWALL=1)."
+fi
 sudo docker compose up -d
 sudo docker compose ps
