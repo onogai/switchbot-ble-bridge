@@ -73,6 +73,16 @@ class Output:
                 if info.rc != mqtt.MQTT_ERR_SUCCESS:
                     raise RuntimeError("MQTT event publish rejected")
 
+    def confirmed_event(self, key, value):
+        if not self.client.is_connected():
+            raise RuntimeError("MQTT unavailable")
+        info = self.publish(BASE+"/event/"+key, json.dumps(value), retain=False)
+        if info.rc != mqtt.MQTT_ERR_SUCCESS:
+            raise RuntimeError("MQTT publish rejected")
+        info.wait_for_publish(timeout=5)
+        if not info.is_published():
+            raise RuntimeError("MQTT acknowledgment timeout")
+
     def start(self):
         self.client.loop_start()
 
