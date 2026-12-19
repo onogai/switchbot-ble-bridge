@@ -1,0 +1,96 @@
+"""BLE telemetry only. No lock operations."""
+import asyncio
+import logging
+import time
+
+from bleak import BleakScanner
+from sbble.devices.locks.lock_base import parse_lock2
+from sbble.devices.locks.lock_ultra import LockUltra
+from sbble.devices.keypads.keypad_base import parse_keypad
+
+LOG = logging.getLogger(__name__)
+UUID = "0000fd3d-0000-1000-8000-00805f9b34fb"
+COMPANY = 0x0969
+
+
+class Monitor:
+    def __init__(self, credentials, emit, journal_delay=3):
+        self.credentials = credentials
+        self.emit = emit
+        self.delay = journal_delay
+        self.pending = asyncio.Event()
+        self.device = None
+        self.status = None
+        self.counter = None
+        self.last = {}
+        self.trigger_at = None
+        self.last_arrival = float("-inf")
+
+    def state(self, name, value):
+        if value is not None and self.last.get(name) != value:
+            self.last[name] = value
+            self.emit(name, value)
+
+    def advertisement(self, device, adv):
+        address = device.address.upper()
+        service = adv.service_data.get(UUID)
+        manufacturer = adv.manufacturer_data.get(COMPANY)
+        try:
+            if address == self.credentials["lock_mac"]:
+                self.device = device
+                data = parse_lock2(service, manufacturer)
+                if not data:
+                    return
+                status = data["status"].name
+                previous = self.status
+                self.status = status
+                self.state("lock_status", status)
+                self.state("lock_battery", data.get("battery"))
+                now = time.monotonic()
+                if (previous is not None and previous != status
+                        and data.get("action_source") == 2
+                        and (status == "UNLOCKING" or
+                             (status == "UNLOCKED" and previous != "UNLOCKING"))
+                        and now - self.last_arrival > 5):
+                    self.last_arrival = now
+                    self.emit("arrival_detected", {"event_type": "keypad_unlock",
+                                                   "observed_at": time.time(),
+                                                   "status": status})
+            elif address == self.credentials["keypad_mac"]:
+                data = parse_keypad(service, manufacturer)
+                self.state("keypad_battery", data.get("battery"))
+                counter = data.get("event_counter")
+                if counter is None:
+                    return
+                if self.counter is not None and self.counter != counter:
+                    if not self.pending.is_set():
+                        self.trigger_at = time.monotonic()
+                    self.pending.set()
+                self.counter = counter
+        except (ValueError, KeyError, IndexError, TypeError):
+            LOG.warning("Invalid BLE advertisement")
+
+    async def journal(self, consume):
+        while True:
+            await self.pending.wait()
+            await asyncio.sleep(self.delay)
+            self.pending.clear()
+            started = self.trigger_at
+            try:
+                if self.device is None:
+                    raise RuntimeError("Lock not observed")
+                lock = LockUltra(self.device, key_id=self.credentials["key_id"],
+                                 encryption_key=self.credentials["encryption_key"])
+                lock.sync_clock_on_connect = False
+                lock.refresh_on_sequence = False
+                await consume(lock, started)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                LOG.warning("Journal read failed (%s)", type(exc).__name__)
+                await asyncio.sleep(10)
+                self.pending.set()
+
+    async def run(self, consume):
+        async with BleakScanner(self.advertisement):
+            await self.journal(consume)
