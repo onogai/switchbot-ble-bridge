@@ -5,11 +5,37 @@ import json
 import logging
 import os
 import signal
+import time
 from pathlib import Path
 
 from ble_worker import Monitor
 from journal import Journal
 from mqtt_output import Output
+
+
+async def watchdog(monitor, output, config):
+    timeout = float(config.get("ble_timeout_seconds", 300))
+    if timeout < 60:
+        raise ValueError("BLE timeout must be at least 60 seconds")
+    started = time.monotonic()
+    path = Path(config["health_file"]) if config.get("health_file") else None
+    if path:
+        path.unlink(missing_ok=True)
+    while True:
+        now = time.monotonic()
+        ages = {name: now - monitor.last_ble.get(name, started)
+                for name in ("lock", "keypad")}
+        stale = [name for name, age in ages.items() if age > timeout]
+        if stale:
+            logging.error("BLE watchdog timeout: %s", ", ".join(stale))
+            raise RuntimeError("BLE watchdog timeout")
+        if path:
+            healthy = len(monitor.last_ble) == 2 and output.client.is_connected()
+            if healthy:
+                path.touch()
+            else:
+                path.unlink(missing_ok=True)
+        await asyncio.sleep(10)
 
 
 async def run(config):
@@ -36,14 +62,17 @@ async def run(config):
     output.start()
     worker = asyncio.create_task(monitor.run(journal.consume))
     stopper = asyncio.create_task(stop.wait())
+    health = asyncio.create_task(watchdog(monitor, output, config))
     try:
-        done, _ = await asyncio.wait((worker, stopper), return_when=asyncio.FIRST_COMPLETED)
-        if worker in done:
-            worker.result()
+        done, _ = await asyncio.wait((worker, stopper, health), return_when=asyncio.FIRST_COMPLETED)
+        for task in (worker, health):
+            if task in done:
+                task.result()
     finally:
         worker.cancel()
         stopper.cancel()
-        await asyncio.gather(worker, stopper, return_exceptions=True)
+        health.cancel()
+        await asyncio.gather(worker, stopper, health, return_exceptions=True)
         journal.db.close()
         output.close()
 
