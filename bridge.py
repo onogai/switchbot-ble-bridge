@@ -54,7 +54,11 @@ async def run(config):
             logging.warning("Fast arrival event unavailable; journal remains independent")
 
     journal = Journal(config["state_file"], credentials, emit, output.confirmed_event)
-    monitor = Monitor(credentials, emit, config.get("journal_delay_seconds", 3))
+    poll_interval = float(config.get("journal_poll_interval_seconds", 1800))
+    if not 60 <= poll_interval <= 86400:
+        raise ValueError("Journal polling interval must be between 60 and 86400 seconds")
+    monitor = Monitor(credentials, emit, config.get("journal_delay_seconds", 3),
+                      journal_poll_interval=poll_interval)
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
