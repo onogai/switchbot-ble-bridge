@@ -25,16 +25,29 @@ class Journal:
                                          default=str).encode()).hexdigest()
 
     async def consume(self, lock, started):
-        # The upstream API does not expose a reliable completion indicator.
-        # Read an overlapping bounded window instead of advancing a high-water mark.
-        records = await lock.get_log_records(max_records=50)
-        if not records:
-            raise RuntimeError("Empty journal read; retry without advancing state")
         initialized = self.db.execute(
             "SELECT 1 FROM meta WHERE key='initialized'"
         ).fetchone() is not None
-        if len(records) == 50:
-            LOG.warning("Journal window full; older unseen records may be missing")
+
+        def overlaps(records):
+            return any(self.db.execute("SELECT 1 FROM seen WHERE id=?",
+                                       (self.identity(record),)).fetchone()
+                       for record in records)
+
+        # A small overlapping window avoids relying on the upstream cursor's
+        # ambiguous completion status. Expand on a missing overlap.
+        limit = 8 if initialized else 50
+        began = time.monotonic()
+        records = await lock.get_log_records(max_records=limit)
+        if initialized and not overlaps(records):
+            limit = 50
+            records = await lock.get_log_records(max_records=limit)
+        if not records:
+            raise RuntimeError("Empty journal read; retry without advancing state")
+        if initialized and not overlaps(records):
+            LOG.warning("Journal has no known overlap; older unseen records may be missing")
+        LOG.info("Journal read records=%d limit=%d elapsed_ms=%d",
+                 len(records), limit, round((time.monotonic() - began) * 1000))
         for record in reversed(records):
             identity = self.identity(record)
             if self.db.execute("SELECT 1 FROM seen WHERE id=?", (identity,)).fetchone():
