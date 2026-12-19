@@ -1,0 +1,20 @@
+services:
+  bridge:
+    image: ghcr.io/onogai/switchbot-ble-bridge:main
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./config:/config:ro
+      - ./state:/state
+      - /run/dbus/system_bus_socket:/run/dbus/system_bus_socket:ro
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
