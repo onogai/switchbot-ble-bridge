@@ -105,7 +105,18 @@ class Monitor:
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
-                LOG.warning("Journal read failed (%s)", type(exc).__name__)
+                # Never expose arbitrary upstream exception text.
+                safe_messages = {
+                    "Lock not observed",
+                    "Empty journal read; retry without advancing state",
+                    "MQTT unavailable",
+                    "MQTT publish rejected",
+                    "MQTT acknowledgment timeout",
+                }
+                reason = str(exc) if type(exc) is RuntimeError and str(exc) in safe_messages else type(exc).__name__
+                LOG.warning("Journal read failed: %s; retrying in 10s", reason)
+                if self.trigger_at is None:
+                    self.trigger_at = started
                 await asyncio.sleep(10)
                 self.pending.set()
 
