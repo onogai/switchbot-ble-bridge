@@ -10,7 +10,11 @@ services:
     volumes:
       - ./config:/config:ro
       - ./state:/state
-      - /run/dbus/system_bus_socket:/run/dbus/system_bus_socket:ro
+      - /run/switchbot-dbus:/run/switchbot-dbus:ro
+    environment:
+      DBUS_SYSTEM_BUS_ADDRESS: unix:path=/run/switchbot-dbus/bus
+    networks:
+      - bridge_net
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=16m
     healthcheck:
@@ -24,3 +28,9 @@ services:
       options:
         max-size: "5m"
         max-file: "3"
+
+networks:
+  bridge_net:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.name: br-switchbot
