@@ -1,0 +1,22 @@
+[Unit]
+Description=SwitchBot bridge filtered BlueZ D-Bus proxy
+After=dbus.service bluetooth.service
+Requires=dbus.service
+
+[Service]
+Type=simple
+User=10001
+Group=10001
+RuntimeDirectory=switchbot-dbus
+RuntimeDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/bin/xdg-dbus-proxy unix:path=/run/dbus/system_bus_socket /run/switchbot-dbus/bus --filter --talk=org.bluez
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
