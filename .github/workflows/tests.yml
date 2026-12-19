@@ -1,0 +1,21 @@
+name: Tests
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - run: |
+          git clone https://github.com/KifKick/ha-switchbot-ble.git upstream
+          git -C upstream checkout --detach 45a87645f085849c81c863cc081d7de549abe972
+      - run: |
+          export PYTHONPATH="$PWD/upstream/custom_components/ha_switchbot_ble:$PWD"
+          python -m compileall -q bridge.py ble_worker.py journal.py mqtt_output.py provision.py tests
+          python -c 'import bridge, provision'
+          python -m unittest discover -s tests -v
