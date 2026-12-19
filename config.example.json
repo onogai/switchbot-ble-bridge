@@ -8,6 +8,6 @@
     "password": "REPLACE_LOCALLY"
   },
   "credentials_file": "/etc/switchbot-bridge/credentials.json",
-  "state_file": "/var/lib/switchbot-bridge/checkpoint.json",
+  "state_file": "/var/lib/switchbot-bridge/journal.db",
   "journal_delay_seconds": 3
 }
